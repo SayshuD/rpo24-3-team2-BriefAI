@@ -1,11 +1,501 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta charset="utf-8"><title>BriefAI</title></head>
-<body>
-  <h1>BriefAI — Конспектирование</h1>
-  <form action="/api/summarize" method="post" enctype="multipart/form-data">
-    <input type="file" name="file" required>
-    <button type="submit">Сделать конспект</button>
-  </form>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BriefAI — Умное конспектирование</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #6366F1; --primary-hover: #4F46E5; 
+            --text: #1E293B; --text-light: #64748B;
+            --error: #EF4444; --success: #10B981;
+            --btn-gradient: linear-gradient(135deg, #6366F1 0%, #a855f7 100%);
+            --sidebar-bg: #1E1E2E; --sidebar-text: #CDD6F4;
+            --bg-body: #F0F4F8; --bg-card: #FFFFFF;
+            --border-color: #E2E8F0; --input-bg: #F8FAFC;
+            --glass-blur: none; --glass-border: 1px solid #E2E8F0;
+        }
+
+        body.theme-dark {
+            --bg-body: #0F172A; --bg-card: #1E293B;
+            --text: #F8FAFC; --text-light: #94A3B8;
+            --border-color: #334155; --input-bg: #0F172A;
+            --sidebar-bg: #020617;
+        }
+
+        body.theme-neon {
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            --bg-card: rgba(255, 255, 255, 0.85);
+            --bg-body: transparent;
+            --glass-blur: blur(12px);
+            --glass-border: 1px solid rgba(255, 255, 255, 0.3);
+            --text: #1E293B;
+        }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, sans-serif; }
+        body { background: var(--bg-body); color: var(--text); display: flex; height: 100vh; overflow: hidden; transition: background 0.4s ease, color 0.4s ease; }
+
+        .glass { background: var(--bg-card); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: var(--glass-border); box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1); }
+
+        .sidebar { width: 320px; background: var(--sidebar-bg); backdrop-filter: blur(10px); color: var(--sidebar-text); display: flex; flex-direction: column; padding: 25px; border-right: 1px solid rgba(255,255,255,0.1); overflow-y: auto; transition: all 0.3s ease; }
+        
+        .theme-switcher { display: flex; gap: 8px; margin-bottom: 25px; background: rgba(255,255,255,0.05); padding: 5px; border-radius: 12px; }
+        .theme-btn { flex: 1; padding: 8px; border: none; border-radius: 8px; background: transparent; color: #94A3B8; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s; }
+        .theme-btn:hover { background: rgba(255,255,255,0.1); color: white; }
+        .theme-btn.active { background: var(--primary); color: white; }
+
+        .sidebar h2 { font-size: 20px; margin-bottom: 15px; color: white; display: flex; align-items: center; gap: 10px; }
+
+        .history-item { background: rgba(255, 255, 255, 0.05); padding: 15px; border-radius: 14px; margin-bottom: 12px; cursor: pointer; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); border: 1px solid transparent; }
+        .history-item:hover { background: rgba(255, 255, 255, 0.15); border-color: var(--primary); transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        .history-item-title { font-size: 15px; font-weight: 600; color: white; margin-bottom: 5px; }
+        .history-item-date { font-size: 12px; color: #94A3B8; margin-bottom: 8px; display: block; }
+        .history-item-text { font-size: 13px; color: #CBD5E1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
+        .btn-del { background: transparent; color: #F87171; border: none; font-size: 13px; cursor: pointer; padding: 0; margin-top: 12px; opacity: 0.8; transition: opacity 0.2s; }
+        .btn-del:hover { opacity: 1; text-decoration: underline; }
+
+        .main-content { flex: 1; padding: 40px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+        .container { max-width: 900px; width: 100%; }
+        
+        .header { text-align: center; margin-bottom: 40px; }
+        .header h1 { font-size: 56px; font-weight: 900; color: var(--text); margin-bottom: 10px; letter-spacing: -2px; }
+        .header h1 span { background: var(--btn-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .header p { color: var(--text-light); font-size: 18px; font-weight: 500; }
+
+        .card { padding: 40px; border-radius: 28px; margin-bottom: 30px; transition: transform 0.3s ease, background 0.4s ease; }
+
+        .tabs { display: flex; gap: 10px; margin-bottom: 30px; background: var(--input-bg); padding: 8px; border-radius: 16px; }
+        .tab { flex: 1; text-align: center; padding: 16px; cursor: pointer; border-radius: 12px; font-weight: 600; color: var(--text-light); transition: all 0.3s ease; }
+        .tab.active { background: var(--bg-card); color: var(--primary); box-shadow: 0 4px 15px rgba(0,0,0,0.1); transform: scale(1.02); }
+
+        .upload-zone { border: 3px dashed var(--border-color); border-radius: 20px; padding: 60px 20px; text-align: center; cursor: pointer; transition: all 0.3s ease; background: var(--input-bg); margin-bottom: 25px; }
+        .upload-zone:hover, .upload-zone.dragover { border-color: var(--primary); transform: scale(1.01); box-shadow: 0 0 20px rgba(99, 102, 241, 0.2); }
+        .upload-zone input[type="file"] { display: none; }
+        .upload-icon { font-size: 64px; margin-bottom: 20px; display: block; }
+        .upload-label { font-weight: 700; color: var(--primary); font-size: 20px; margin-bottom: 8px; }
+        .file-name { margin-top: 20px; font-weight: 700; color: var(--success); display: none; background: rgba(16, 185, 129, 0.1); padding: 12px; border-radius: 10px; border: 1px solid rgba(16, 185, 129, 0.3); }
+
+        .text-input { width: 100%; height: 220px; padding: 25px; border: 2px solid var(--border-color); border-radius: 20px; font-size: 17px; resize: vertical; margin-bottom: 25px; font-family: inherit; transition: all 0.3s; background: var(--input-bg); color: var(--text); }
+        .text-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 5px rgba(99, 102, 241, 0.15); }
+
+        button { width: 100%; padding: 20px; background: var(--btn-gradient); color: white; border: none; border-radius: 18px; font-size: 20px; font-weight: 700; cursor: pointer; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.5); }
+        button:hover { transform: translateY(-3px) scale(1.01); box-shadow: 0 20px 35px -5px rgba(99, 102, 241, 0.6); }
+        button:disabled { background: #94A3B8; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        .state { display: none; margin-top: 24px; }
+        .loading-box { text-align: center; padding: 50px; background: var(--input-bg); border-radius: 20px; border: 1px solid var(--border-color); }
+        .spinner { width: 60px; height: 60px; border: 6px solid rgba(226, 232, 240, 0.5); border-top: 6px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 25px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .error-box { background: rgba(254, 242, 242, 0.9); border: 1px solid rgba(254, 202, 202, 0.8); color: #991B1B; padding: 30px; border-radius: 20px; text-align: center; }
+        .result-box { padding: 40px; border-radius: 28px; animation: fadeIn 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .result-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; border-bottom: 2px solid var(--border-color); padding-bottom: 25px; }
+        .result-header h3 { color: var(--success); font-size: 26px; font-weight: 800; }
+        
+        .result-text { line-height: 1.9; font-size: 18px; color: var(--text); margin-bottom: 35px; }
+        .result-text h1, .result-text h2, .result-text h3 { margin-top: 30px; margin-bottom: 15px; color: var(--text); }
+        .result-text ul { padding-left: 30px; margin-bottom: 25px; }
+        .result-text li { margin-bottom: 10px; }
+        .result-text p { margin-bottom: 20px; }
+
+        .chat-box { background: var(--input-bg); border: 1px solid var(--border-color); border-radius: 20px; padding: 25px; margin-bottom: 35px; }
+        .chat-box h4 { font-size: 18px; margin-bottom: 20px; color: var(--text); font-weight: 700; }
+        .chat-input-group { display: flex; gap: 12px; }
+        .chat-input { flex: 1; padding: 16px; border: 2px solid var(--border-color); border-radius: 12px; font-size: 16px; font-family: inherit; background: var(--bg-card); color: var(--text); transition: border-color 0.3s; }
+        .chat-input:focus { outline: none; border-color: var(--primary); }
+        .btn-chat { width: auto; padding: 16px 30px; font-size: 16px; border-radius: 12px; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3); }
+
+        .download-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; border-top: 1px solid var(--border-color); padding-top: 30px; }
+        .btn-download { padding: 16px; background: var(--bg-card); color: var(--primary); border: 2px solid var(--primary); font-weight: 700; border-radius: 14px; cursor: pointer; transition: all 0.3s; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 16px; }
+        .btn-download:hover { background: var(--primary); color: white; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(99, 102, 241, 0.3); }
+        .btn-copy { grid-column: span 2; background: var(--input-bg); color: var(--text); border-color: var(--border-color); }
+        .btn-copy:hover { background: var(--text); color: var(--bg-card); border-color: var(--text); }
+        
+        .btn-reset { background: transparent; color: var(--text-light); border: 1px solid var(--border-color); margin-top: 20px; padding: 16px; box-shadow: none; }
+        .btn-reset:hover { background: var(--input-bg); transform: none; box-shadow: none; color: var(--text); }
+
+        @media (max-width: 900px) {
+            body { flex-direction: column; overflow: auto; height: auto; }
+            .sidebar { width: 100%; height: 350px; border-right: none; border-bottom: 1px solid rgba(255,255,255,0.1); }
+            .main-content { padding: 20px; }
+            .header h1 { font-size: 40px; }
+            .download-actions { grid-template-columns: 1fr; }
+            .btn-copy { grid-column: span 1; }
+            .chat-input-group { flex-direction: column; }
+            .btn-chat { width: 100%; }
+        }
+
+        @media print {
+            body { background: white; padding: 0; display: block; overflow: visible; height: auto; animation: none; }
+            .sidebar, .header, .card, .download-actions, .btn-reset, .chat-box, .state:not(#resultState), .theme-switcher { display: none !important; }
+            .main-content { padding: 0; display: block; }
+            .result-box { box-shadow: none; border: none; padding: 0; background: transparent; }
+            .result-header { display: none; }
+            .result-text { font-size: 14pt; line-height: 1.5; color: black; }
+        }
+    </style>
+</head>
+<body class="theme-light">
+
+<div class="sidebar">
+    <div class="theme-switcher">
+        <button class="theme-btn active" onclick="setTheme('theme-light', this)">☀️ Светлая</button>
+        <button class="theme-btn" onclick="setTheme('theme-dark', this)">🌙 Тёмная</button>
+        <button class="theme-btn" onclick="setTheme('theme-neon', this)">🎨 Неон</button>
+    </div>
+
+    <h2>📜 История конспектов</h2>
+    
+    <div id="historyList"></div>
+</div>
+
+<div class="main-content">
+    <div class="container">
+        <div class="header">
+            <h1>Brief<span>AI</span></h1>
+            <p>Загрузите лекцию или статью, и нейросеть сделает краткий конспект за секунды.</p>
+        </div>
+
+        <div class="card glass" id="formCard">
+            <div class="tabs">
+                <div class="tab active" id="tabFile" onclick="switchTab('file')">📄 Загрузить файл</div>
+                <div class="tab" id="tabText" onclick="switchTab('text')">📝 Вставить текст</div>
+            </div>
+
+            <form id="uploadForm">
+                <div id="fileSection">
+                    <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                        <input type="file" id="fileInput" name="file" accept=".txt, .docx, .pdf">
+                        <span class="upload-icon">📄</span>
+                        <div class="upload-label">Нажмите или перетащите файл сюда</div>
+                        <div class="upload-hint">Поддерживаются форматы .txt, .docx, .pdf</div>
+                        <div class="file-name" id="fileName"></div>
+                    </div>
+                </div>
+
+                <div id="textSection" style="display: none;">
+                    <textarea id="textInput" class="text-input" placeholder="Вставьте сюда текст лекции или статьи..."></textarea>
+                </div>
+
+                <button type="submit" id="submitBtn">Сгенерировать конспект</button>
+            </form>
+        </div>
+
+        <div id="loadingState" class="state">
+            <div class="loading-box glass">
+                <div class="spinner"></div>
+                <h3>Нейросеть читает текст...</h3>
+                <p style="color: var(--text-light); margin-top: 5px;">Это может занять до 30 секунд</p>
+            </div>
+        </div>
+
+        <div id="errorState" class="state">
+            <div class="error-box">
+                <h3 style="margin-bottom: 10px;">Ошибка обработки</h3>
+                <p id="errorText">Что-то пошло не так.</p>
+                <button class="btn-reset" onclick="resetForm()">Попробовать снова</button>
+            </div>
+        </div>
+
+        <div id="resultState" class="state">
+            <div class="result-box glass">
+                <div class="result-header">
+                    <h3>✅ Ваш конспект готов</h3>
+                </div>
+                <div class="result-text" id="resultText"></div>
+                
+                <div class="chat-box">
+                    <h4>✍️ Хотите что-то изменить в конспекте?</h4>
+                    <div class="chat-input-group">
+                        <input type="text" id="chatInput" class="chat-input" placeholder="Напишите, как улучшить текст...">
+                        <button class="btn-chat" onclick="refineSummary()">Отправить</button>
+                    </div>
+                </div>
+
+                <div class="download-actions">
+                    <button class="btn-copy" onclick="copyText()">📋 Скопировать текст</button>
+                    <button class="btn-download" onclick="downloadTxt()">Скачать TXT</button>
+                    <button class="btn-download" onclick="downloadDocx()">Скачать DOCX</button>
+                    <button class="btn-download" onclick="downloadPdf()">Скачать PDF</button>
+                </div>
+                <button class="btn-reset" onclick="resetForm()">Сделать новый конспект</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const form = document.getElementById('uploadForm');
+    const fileInput = document.getElementById('fileInput');
+    const textInput = document.getElementById('textInput');
+    const fileNameDisplay = document.getElementById('fileName');
+    const formCard = document.getElementById('formCard');
+    const loadingState = document.getElementById('loadingState');
+    const errorState = document.getElementById('errorState');
+    const resultState = document.getElementById('resultState');
+    const resultText = document.getElementById('resultText');
+    const errorText = document.getElementById('errorText');
+    const dropZone = document.getElementById('dropZone');
+    const historyList = document.getElementById('historyList');
+    const chatInput = document.getElementById('chatInput');
+    
+    let currentMode = 'file';
+    let currentSummaryHtml = '';
+    let originalTextForChat = '';
+
+    function setTheme(themeName, btnElement) {
+        document.body.className = themeName;
+        localStorage.setItem('briefai_theme', themeName);
+        document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.remove('active'));
+        btnElement.classList.add('active');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const savedTheme = localStorage.getItem('briefai_theme') || 'theme-light';
+        document.body.className = savedTheme;
+        
+        document.querySelectorAll('.theme-btn').forEach(btn => {
+            if (btn.getAttribute('onclick').includes(savedTheme)) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+        loadHistory();
+    });
+
+    function loadHistory() {
+        const history = JSON.parse(localStorage.getItem('briefai_history') || '[]');
+        if (history.length === 0) {
+            historyList.innerHTML = '<p style="color: #64748B; font-size: 14px; text-align: center; margin-top: 20px;">История пуста...</p>';
+            return;
+        }
+        historyList.innerHTML = history.map((item, index) => `
+            <div class="history-item" onclick="loadFromHistory(${index})">
+                <div class="history-item-title">Конспект #${history.length - index}</div>
+                <span class="history-item-date">${item.date}</span>
+                <div class="history-item-text">${item.text.replace(/<[^>]*>?/gm, '')}</div>
+                <button class="btn-del" onclick="event.stopPropagation(); deleteHistory(${index})">Удалить</button>
+            </div>
+        `).join('');
+    }
+
+    function saveHistory(htmlText) {
+        const history = JSON.parse(localStorage.getItem('briefai_history') || '[]');
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('ru-RU') + ' ' + now.toLocaleTimeString('ru-RU', {hour: '2-digit', minute:'2-digit'});
+        history.unshift({ text: htmlText, date: dateStr });
+        if (history.length > 10) history.pop();
+        localStorage.setItem('briefai_history', JSON.stringify(history));
+        loadHistory();
+    }
+
+    function deleteHistory(index) {
+        const history = JSON.parse(localStorage.getItem('briefai_history') || '[]');
+        history.splice(index, 1);
+        localStorage.setItem('briefai_history', JSON.stringify(history));
+        loadHistory();
+    }
+
+    function loadFromHistory(index) {
+        const history = JSON.parse(localStorage.getItem('briefai_history') || '[]');
+        const item = history[index];
+        if (item) {
+            currentSummaryHtml = item.text;
+            resultText.innerHTML = currentSummaryHtml;
+            formCard.style.display = 'none';
+            loadingState.style.display = 'none';
+            errorState.style.display = 'none';
+            resultState.style.display = 'block';
+        }
+    }
+
+    function switchTab(mode) {
+        currentMode = mode;
+        document.getElementById('tabFile').classList.toggle('active', mode === 'file');
+        document.getElementById('tabText').classList.toggle('active', mode === 'text');
+        document.getElementById('fileSection').style.display = mode === 'file' ? 'block' : 'none';
+        document.getElementById('textSection').style.display = mode === 'text' ? 'block' : 'none';
+    }
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            fileNameDisplay.textContent = "Выбран: " + e.target.files[0].name;
+            fileNameDisplay.style.display = 'block';
+        }
+    });
+
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+            fileInput.files = e.dataTransfer.files;
+            fileNameDisplay.textContent = "Выбран: " + e.dataTransfer.files[0].name;
+            fileNameDisplay.style.display = 'block';
+        }
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        let formData = new FormData();
+        if (currentMode === 'file') {
+            if (!fileInput.files.length) return alert('Выберите файл!');
+            formData.append('file', fileInput.files[0]);
+        } else {
+            if (!textInput.value.trim()) return alert('Введите текст!');
+            originalTextForChat = textInput.value;
+            const blob = new Blob([textInput.value], { type: 'text/plain' });
+            formData.append('file', blob, 'text.txt');
+        }
+
+        formCard.style.display = 'none';
+        loadingState.style.display = 'block';
+        errorState.style.display = 'none';
+        resultState.style.display = 'none';
+
+        try {
+            const response = await fetch('/api/summarize', {
+                method: 'POST',
+                body: formData
+            });
+
+            // Если сервер вернул ошибку (400 или 500)
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.detail || 'Ошибка сервера');
+            }
+
+            const data = await response.json();
+            
+            currentSummaryHtml = marked.parse(data.summary);
+            resultText.innerHTML = currentSummaryHtml;
+            
+            if (currentMode === 'file') {
+                originalTextForChat = data.original_text || "Текст из файла";
+            }
+            
+            saveHistory(currentSummaryHtml); // Сохраняем в историю ТОЛЬКО если успех
+
+            loadingState.style.display = 'none';
+            resultState.style.display = 'block';
+
+        } catch (error) {
+            loadingState.style.display = 'none';
+            errorState.style.display = 'block';
+            errorText.textContent = error.message; // Показываем нормальный текст ошибки
+        }
+    });
+
+    async function refineSummary() {
+        const request = chatInput.value.trim();
+        if (!request) return alert('Напишите, что нужно изменить!');
+        if (!currentSummaryHtml) return alert('Сначала сгенерируйте конспект!');
+        
+        const textToRefine = originalTextForChat || resultText.innerText;
+
+        chatInput.disabled = true;
+        const originalBtnText = document.querySelector('.btn-chat').innerText;
+        document.querySelector('.btn-chat').innerText = '...';
+        
+        try {
+            const response = await fetch('/api/refine', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    original_text: textToRefine,
+                    user_request: request
+                })
+            });
+
+            if (!response.ok) throw new Error('Ошибка сервера');
+
+            const data = await response.json();
+            
+            if (data.error) throw new Error(data.error);
+            
+            currentSummaryHtml = marked.parse(data.refined_summary);
+            resultText.innerHTML = currentSummaryHtml;
+            
+            saveHistory(currentSummaryHtml);
+            chatInput.value = '';
+
+        } catch (error) {
+            alert('Ошибка: ' + error.message);
+        } finally {
+            chatInput.disabled = false;
+            document.querySelector('.btn-chat').innerText = originalBtnText;
+        }
+    }
+
+    function copyText() {
+        navigator.clipboard.writeText(resultText.innerText).then(() => {
+            alert('Текст скопирован в буфер обмена!');
+        });
+    }
+
+    function downloadTxt() {
+        const cleanText = resultText.innerText;
+        const blob = new Blob([cleanText], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'konspekt.txt';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function downloadDocx() {
+        if (typeof docx === 'undefined') return alert('Библиотека загружается, подождите...');
+        const { Document, Packer, Paragraph, TextRun } = docx;
+        const text = resultText.innerText;
+        const paragraphs = text.split('\n').map(line => new Paragraph({ children: [new TextRun(line)], spacing: { after: 200 } }));
+        const doc = new Document({ sections: [{ children: paragraphs }] });
+        Packer.toBlob(doc).then(blob => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'konspekt.docx';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+    }
+
+    function downloadPdf() {
+        const element = document.getElementById('resultText');
+        const opt = {
+            margin: 10, filename: 'konspekt.pdf',
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+        };
+        html2pdf().set(opt).from(element).save();
+    }
+
+    function resetForm() {
+        form.reset();
+        fileNameDisplay.style.display = 'none';
+        textInput.value = '';
+        formCard.style.display = 'block';
+        loadingState.style.display = 'none';
+        errorState.style.display = 'none';
+        resultState.style.display = 'none';
+        originalTextForChat = '';
+        loadHistory();
+    }
+</script>
+
 </body>
 </html>

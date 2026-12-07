@@ -8,16 +8,29 @@ def ask_model(prompt: str) -> str:
             "stream": False,
             "messages": [{"role": "user", "content": prompt}],
         },
-        timeout=120, # Ждем до 2 минут, пока модель думает
+        timeout=180,
     )
     response.raise_for_status()
     return response.json()["message"]["content"]
 
-def make_summary(text: str) -> dict:
-    prompt = f"Сделай краткий конспект следующего текста. Выдели главное. Текст: {text}"
-    summary_text = ask_model(prompt)
+def make_summary(text: str, instructions: str = "") -> dict:
+    # Формируем промпт, где даем четкие инструкции
+    base_prompt = f"""
+    Ты — профессиональный ассистент-конспектолог. Твоя задача — сделать конспект из предоставленного текста.
+    Пиши связным, структурированным текстом (абзацами), не используй списки без необходимости.
+    Выдавай ТОЛЬКО текст конспекта, без вводных слов типа "Вот ваш конспект".
+    
+    Текст для конспектирования:
+    {text}
+    """
+    
+    if instructions:
+        base_prompt += f"\n\nДОПОЛНИТЕЛЬНОЕ ТРЕБОВАНИЕ ОТ ПОЛЬЗОВАТЕЛЯ: {instructions}"
+    
+    summary_text = ask_model(base_prompt)
     return {
-        "title": "Конспект от ИИ",
+        "title": "Конспект",
         "summary": summary_text,
-        "original_length": len(text)
+        "original_length": len(text),
+        "original_text": text # Сохраняем исходный текст для чата!
     }
