@@ -29,9 +29,37 @@
 
 ## Как запустить
 
-1. Установить Ollama и скачать модель: `ollama pull название-модели`
-2. 
-3. 
+### 1. Клонировать репозиторий
+git clone https://github.com/SayshuD/rpo24-3-team2-BriefAI.git
+cd rpo24-3-team2-BriefAI
+
+### 2. Создать виртуальное окружение
+python -m venv venv
+venv\Scripts\activate        # Windows
+source venv/bin/activate     # macOS / Linux
+
+### 3. Установить зависимости
+pip install -r backend/requirements.txt
+
+### 4. Установить и запустить Ollama
+Скачать с https://ollama.com и выполнить:
+ollama pull gemma3:4b
+
+### 5. Запустить сервер
+cd backend
+uvicorn app.main:app --reload
+
+### 6. Открыть
+http://127.0.0.1:8000        # интерфейс
+http://127.0.0.1:8000/docs   # Swagger
+
+## Используемая модель
+gemma3:4b через Ollama (http://localhost:11434)
+
+## Что пока заглушки
+- extract.py: поддержка .docx и .pdf (сейчас только .txt)
+- storage.py: сохранение в памяти, не подключено к API
+- Транспарентность сжатия (fragments) ещё не реализована
 
 ## Структура репозитория
 
