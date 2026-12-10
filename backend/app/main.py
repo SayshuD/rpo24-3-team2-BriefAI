@@ -1,3 +1,4 @@
+import fastapi
 from fastapi import FastAPI, File, UploadFile, Body, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,17 +22,23 @@ def index():
         return f.read()
 
 @app.post("/api/summarize")
-async def summarize_file(file: UploadFile = File(...)):
+async def summarize(file: UploadFile = File(...)):
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty file")
+
     try:
-        data = await file.read()
         text = extract.extract_text(file.filename, data)
-        summary = llm.make_summary(text)
-        return summary
     except ValueError as e:
-        # Отправляем ошибку 400 (Bad Request) с нашим текстом
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail="Внутренняя ошибка сервера")
+
+    summary = llm.make_summary(text)
+    return {
+        "filename": file.filename,
+        "original_length": len(text),
+        "original_text": text,
+        **summary,
+    }
 
 @app.post("/api/refine")
 async def refine_summary(data: dict = Body(...)):
@@ -41,8 +48,8 @@ async def refine_summary(data: dict = Body(...)):
     if not original_text:
         return {"error": "Нет исходного текста"}
     
-    summary = llm.make_summary(original_text, instructions=user_request)
-    return {"refined_summary": summary["summary"]}
+    refined_json = llm.make_summary(original_text, instructions=user_request)
+    return refined_json
 
 @app.get("/api/model-check")
 def model_check():

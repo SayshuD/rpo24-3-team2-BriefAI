@@ -16,6 +16,30 @@ let currentMode = 'file';
 let currentSummaryHtml = '';
 let originalTextForChat = '';
 
+function formatSummaryToHtml(data) {
+    let html = '';
+
+    if (data.theme) {
+        html += `<h2>${data.theme}</h2>`;
+    }
+    if (data.definitions && data.definitions.length > 0) {
+        html += `<h3>Définitions</h3><ul>`;
+        data.definitions.forEach(item => { html += `<li>${item}</li>`; });
+        html += `</ul>`;
+    }
+    if (data.examples && data.examples.length > 0) {
+        html += `<h3>Exemples</h3><ul>`;
+        data.examples.forEach(item => { html += `<li>${item}</li>`; });
+        html += `</ul>`;
+    }
+    if (data.conclusions && data.conclusions.length > 0) {
+        html += `<h3>Conclusions</h3><ul>`;
+        data.conclusions.forEach(item => { html += `<li>${item}</li>`; });
+        html += `</ul>`;
+    }
+    return html;
+}
+
 // --- УПРАВЛЕНИЕ ТЕМАМИ ---
 function setTheme(themeName, btnElement) {
     document.body.className = themeName;
@@ -141,13 +165,19 @@ form.addEventListener('submit', async (e) => {
 
         // Если сервер вернул ошибку (400 или 500)
         if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.detail || 'Ошибка сервера');
+            let errorMessage = `Ошибка сервера (${response.status})`;
+            try {
+                const errorData = await response.json();
+                errorMessage = errorData.detail || errorMessage;
+            } catch (e) {
+                errorMessage = await response.text() || errorMessage;
+            }
+            throw new Error(errorMessage);
         }
 
         const data = await response.json();
         
-        currentSummaryHtml = marked.parse(data.summary);
+        currentSummaryHtml = formatSummaryToHtml(data);
         resultText.innerHTML = currentSummaryHtml;
         
         if (currentMode === 'file') {
@@ -195,7 +225,7 @@ async function refineSummary() {
         
         if (data.error) throw new Error(data.error);
         
-        currentSummaryHtml = marked.parse(data.refined_summary);
+        currentSummaryHtml = formatSummaryToHtml(data);
         resultText.innerHTML = currentSummaryHtml;
         
         saveHistory(currentSummaryHtml);
