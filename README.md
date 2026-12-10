@@ -34,16 +34,17 @@ git clone https://github.com/SayshuD/rpo24-3-team2-BriefAI.git
 cd rpo24-3-team2-BriefAI
 
 ### 2. Создать виртуальное окружение
-python -m venv venv
-venv\Scripts\activate        # Windows
-source venv/bin/activate     # macOS / Linux
+- python -m venv venv
+- venv\Scripts\activate        # Windows
+- source venv/bin/activate     # macOS / Linux
 
 ### 3. Установить зависимости
 pip install -r backend/requirements.txt
 
 ### 4. Установить и запустить Ollama
-Скачать с https://ollama.com и выполнить:
-ollama pull gemma3:4b
+
+- Скачать с https://ollama.com и выполнить:
+- ollama pull gemma3:4b
 
 ### 5. Запустить сервер
 cd backend
