@@ -47,11 +47,12 @@ ollama pull gemma3:4b
 
 ### 5. Запустить сервер
 cd backend
+
 uvicorn app.main:app --reload
 
 ### 6. Открыть
-http://127.0.0.1:8000        # интерфейс
-http://127.0.0.1:8000/docs   # Swagger
+- http://127.0.0.1:8000        # интерфейс
+- http://127.0.0.1:8000/docs   # Swagger
 
 ## Используемая модель
 gemma3:4b через Ollama (http://localhost:11434)
