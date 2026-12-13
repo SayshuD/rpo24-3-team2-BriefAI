@@ -346,6 +346,14 @@
         }
     });
 
+    function buildMarkdown(d) {
+        if (d.summary) return d.summary;
+        let md = `## ${d.theme || 'Конспект'}\n\n`;
+        if (d.definitions?.length) md += `### Определения\n` + d.definitions.map(def => `- ${x}`).join('\n') + '\n\n';
+        if (d.examples?.length) md += `### Примеры\n` + d.examples.map(ex => `- ${x}`).join('\n') + '\n\n';
+        if (d.conclusions?.length) md += `### Выводы\n` + d.conclusions.map(con => `- ${x}`).join('\n') + '\n\n';
+        return md;
+    }
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         
@@ -379,7 +387,7 @@
 
             const data = await response.json();
             
-            currentSummaryHtml = marked.parse(data.summary);
+            currentSummaryHtml = marked.parse(buildMarkdown(data));
             resultText.innerHTML = currentSummaryHtml;
             
             if (currentMode === 'file') {
@@ -425,7 +433,7 @@
             
             if (data.error) throw new Error(data.error);
             
-            currentSummaryHtml = marked.parse(data.refined_summary);
+            currentSummaryHtml = marked.parse(buildMarkdown(data));
             resultText.innerHTML = currentSummaryHtml;
             
             saveHistory(currentSummaryHtml);
