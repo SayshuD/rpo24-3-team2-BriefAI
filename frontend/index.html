@@ -349,9 +349,9 @@
     function buildMarkdown(d) {
         if (d.summary) return d.summary;
         let md = `## ${d.theme || 'Конспект'}\n\n`;
-        if (d.definitions?.length) md += `### Определения\n` + d.definitions.map(def => `- ${x}`).join('\n') + '\n\n';
-        if (d.examples?.length) md += `### Примеры\n` + d.examples.map(ex => `- ${x}`).join('\n') + '\n\n';
-        if (d.conclusions?.length) md += `### Выводы\n` + d.conclusions.map(con => `- ${x}`).join('\n') + '\n\n';
+        if (d.definitions?.length) md += `### Определения\n` + d.definitions.map(def => `- ${def}`).join('\n') + '\n\n';
+        if (d.examples?.length) md += `### Примеры\n` + d.examples.map(ex => `- ${ex}`).join('\n') + '\n\n';
+        if (d.conclusions?.length) md += `### Выводы\n` + d.conclusions.map(con => `- ${con}`).join('\n') + '\n\n';
         return md;
     }
     form.addEventListener('submit', async (e) => {
